@@ -1,3 +1,4 @@
+#include <queue>
 #include "../include/Simulation.h"
 
 using namespace utils;
@@ -49,306 +50,152 @@ void Simulation::init()
 		food_sources.push_back(FoodSource({ randomFloat(width / 4, (width / 4) * 3), randomFloat(height / 4, (height / 4) * 3) }, count_food_to_source, radius_food_source));
 	}
 }
-//void Simulation::update(float dt)
-//{
-//	for (auto& row : map)
-//	{
-//		for (auto& cell : row)
-//		{
-//			cell.pheromone_food *= evaporation_rate;
-//			cell.pheromone_home *= evaporation_rate;
-//		}
-//	}
-//
-//	for (auto& ant : ants)
-//	{
-//		int x = (int)(ant.position.x / size_cell.x);
-//		int y = (int)(ant.position.y / size_cell.y);
-//
-//		float target_angle = ant.angle;
-//		std::vector<DirectionOption> options;
-//
-//		for (float offset = -PI / 4; offset <= PI / 4; offset += PI / 8)
-//		{
-//			float angle = ant.angle + offset;
-//			Vector2 dir = getDirection(angle);
-//			Vector2 pos = { ant.position.x + dir.x * size_cell.x * 5, ant.position.y + dir.y * size_cell.y * 5 };
-//			Vector2 grid_pos = { (int)(pos.x / size_cell.x), (int)(pos.y / size_cell.y) };
-//
-//			if (outOfBounds(size_map, grid_pos)) continue;
-//
-//			float pheromone = (ant.target == Target::FOOD)
-//				? map[(int)grid_pos.y][(int)grid_pos.x].pheromone_food
-//				: map[(int)grid_pos.y][(int)grid_pos.x].pheromone_home;
-//
-//			options.push_back({ angle, pheromone + 0.01f });
-//		}
-//
-//		if (!options.empty())
-//		{
-//			float total_weight = 0.f;
-//			for (auto& o : options) total_weight += o.weight;
-//
-//			float r = randomFloat(0.f, total_weight);
-//			float accum = 0.f;
-//			for (auto& o : options)
-//			{
-//				accum += o.weight;
-//				if (r <= accum)
-//				{
-//					target_angle = o.angle;
-//					break;
-//				}
-//			}
-//		}
-//
-//		ant.angle = fmod(target_angle, 2 * PI);
-//		if (ant.angle < 0) ant.angle += 2 * PI;
-//
-//		Vector2 dir = getDirection(ant.angle);
-//		Vector2 next_pos =
-//		{
-//			ant.position.x + dir.x * dt * speed_ant,
-//			ant.position.y + dir.y * dt * speed_ant
-//		};
-//
-//		bool is_occupied = std::any_of(ants.begin(), ants.end(), [&](const Ant& other) {
-//			if (&ant == &other) return false;
-//			return distance(other.position, next_pos) < 2.0f;
-//			});
-//
-//		if (is_occupied)
-//		{
-//			ant.angle += randomFloat(PI / 4, PI / 2);
-//			continue;
-//		}
-//
-//		int grid_x = (int)(next_pos.x / size_cell.x);
-//		int grid_y = (int)(next_pos.y / size_cell.y);
-//		Vector2 grid_pos = { grid_x, grid_y };
-//
-//		if (!outOfBounds(size_map, grid_pos))
-//		{
-//			ant.position = next_pos;
-//			Vector2 ant_pos = ant.position;
-//
-//			if (ant.target == Target::FOOD)
-//			{
-//				float dist = distance(ant.position, home_position);
-//				float factor = std::clamp(1.0f - dist / 1000.f, 0.f, 1.f);
-//				float amount = std::min(pheromone_deposit * factor, ant.pheromone_supply);
-//				map[grid_y][grid_x].pheromone_home = std::clamp(map[grid_y][grid_x].pheromone_home + amount, 0.f, 1.f);
-//				//ant.pheromone_supply -= amount;
-//
-//				auto it = std::find_if(food_sources.begin(), food_sources.end(),
-//					[&](const FoodSource& source) {
-//						return circle_collision(ant_pos, source.position, source.radius / 1.2);
-//					});
-//
-//				if (it != food_sources.end())
-//				{
-//					ant.target = Target::HOME;
-//					ant.pheromone_supply = supply_pheromone;
-//					if (--it->count_food <= 0)
-//					{
-//						food_sources.erase(it);
-//					}
-//					continue;
-//				}
-//			}
-//			else
-//			{
-//				float amount = std::min(pheromone_deposit, ant.pheromone_supply);
-//				map[grid_y][grid_x].pheromone_food = std::clamp(map[grid_y][grid_x].pheromone_food + amount, 0.f, 1.f);
-//				//ant.pheromone_supply -= amount;
-//
-//				if (circle_collision(ant_pos, home_position, radius_home / 1.2))
-//				{
-//					ant.target = Target::FOOD;
-//					ant.pheromone_supply = supply_pheromone;
-//					continue;
-//				}
-//			}
-//		}
-//		else
-//		{
-//			ant.angle += PI;
-//		}
-//	}
-//}
-void Simulation::update(float dt)
+
+bool Simulation::open(Vector2 p) const
 {
-	for (auto& row : map)
+	return p.x >= 0 && p.y >= 0 && p.x < width && p.y < height
+		&& !map[int(p.y / size_cell.y)][int(p.x / size_cell.x)].wall;
+}
+
+void Simulation::paint(Vector2 from, Vector2 to, bool wall)
+{
+	const int steps = std::max(1, int(ceilf(distance(from, to) / 2)));
+	for (int i = 0; i <= steps; ++i)
 	{
-		for (auto& cell : row)
+		Vector2 p{from.x + (to.x-from.x)*i/steps, from.y + (to.y-from.y)*i/steps};
+		if (p.x < 0 || p.y < 0 || p.x >= width || p.y >= height) continue;
+		int cx = int(p.x / size_cell.x), cy = int(p.y / size_cell.y);
+		for (int y = std::max(0, cy-1); y <= std::min(int(map.size())-1, cy+1); ++y)
+		for (int x = std::max(0, cx-1); x <= std::min(int(map[y].size())-1, cx+1); ++x)
 		{
-			cell.pheromone_food *= evaporation_rate;
-			cell.pheromone_home *= evaporation_rate;
+			auto& cell = map[y][x];
+			if (cell.wall == wall) continue;
+			Vector2 center{(x+0.5f)*size_cell.x, (y+0.5f)*size_cell.y};
+			float margin = 0.5f * hypotf(size_cell.x, size_cell.y);
+			if (wall && (distance(center, home_position) <= radius_home + margin ||
+				std::any_of(food_sources.begin(), food_sources.end(), [&](const FoodSource& food){
+					return distance(center, food.position) <= food.radius + margin;
+				}) || std::any_of(ants.begin(), ants.end(), [&](const Ant& ant){
+					return int(ant.position.x/size_cell.x)==x && int(ant.position.y/size_cell.y)==y;
+				}))) continue;
+			cell.wall = wall;
+			cell.pheromone_food = 0;
+			layoutChanged = true;
 		}
 	}
+}
 
+// Recompute shortest walking distances only after the user edits the map.
+void Simulation::rebuildHomeDistances()
+{
+	for (auto& row : map) for (auto& cell : row) cell.homeDistance = -1;
+	auto& start = map[int(home_position.y/size_cell.y)][int(home_position.x/size_cell.x)];
+	std::queue<Cell*> queue;
+	start.homeDistance = 0;
+	queue.push(&start);
+	while (!queue.empty())
+	{
+		auto& cell = *queue.front();
+		queue.pop();
+		const int dx[]{1,-1,0,0}, dy[]{0,0,1,-1};
+		for (int k=0; k<4; ++k)
+		{
+			int x=cell.x+dx[k], y=cell.y+dy[k];
+			if (y<0 || y>=int(map.size()) || x<0 || x>=int(map[y].size())) continue;
+			auto& next=map[y][x];
+			if (next.wall || next.homeDistance>=0) continue;
+			next.homeDistance=cell.homeDistance+1;
+			queue.push(&next);
+		}
+	}
+	layoutChanged=false;
+}
+
+void Simulation::update(float dt)
+{
+	if (layoutChanged) rebuildHomeDistances();
+	const float decay = powf(evaporation_rate, dt*60);
+	for (auto& row : map) for (auto& cell : row) cell.pheromone_food *= decay;
 	for (auto& ant : ants)
 	{
-		float target_angle = ant.angle;
-		float max_pheromone = 0.0f;
-
-		for (float offset = -PI / 4; offset <= PI / 4; offset += PI / 16)
+		auto& here = map[int(ant.position.y/size_cell.y)][int(ant.position.x/size_cell.x)];
+		float heading = ant.angle + randomFloat(-0.15f, 0.15f);
+		if (ant.target == Target::HOME && here.homeDistance > 0)
 		{
-			float angle = ant.angle + offset;
-			Vector2 dir = getDirection(angle);
-			Vector2 pos =
+			Vector2 waypoint = home_position;
+			float closest = 1e30f;
+			for (int dy=-1; dy<=1; ++dy)
+			for (int dx=-1; dx<=1; ++dx)
 			{
-				ant.position.x + dir.x * size_cell.x * 5,
-				ant.position.y + dir.y * size_cell.y * 5
-			};
-			Vector2 grid_pos =
+				Vector2 center{(here.x+dx+0.5f)*size_cell.x,(here.y+dy+0.5f)*size_cell.y};
+				if (!open(center) || !open({center.x, ant.position.y}) || !open({ant.position.x, center.y})) continue;
+				int d = map[here.y+dy][here.x+dx].homeDistance;
+				if (d<0 || d>=here.homeDistance) continue;
+				float score = d + distance(center,home_position)/(width+height);
+				if (score<closest) { closest=score; waypoint=center; }
+			}
+			heading = atan2f(waypoint.y-ant.position.y,waypoint.x-ant.position.x);
+			// In open space steer towards the nest independently of grid axes.
+			float homeAngle = atan2f(home_position.y-ant.position.y, home_position.x-ant.position.x);
+			float bend = 0.18f * sinf(0.026f * distance(ant.position, home_position));
+			float desired = homeAngle + bend;
+			Vector2 forward = getDirection(desired);
+			Vector2 probe{ant.position.x + 14*forward.x, ant.position.y + 14*forward.y};
+			if (open(probe) && open({probe.x, ant.position.y}) && open({ant.position.x, probe.y}))
 			{
-				floorf(pos.x / size_cell.x),
-				floorf(pos.y / size_cell.y)
-			};
-
-			if (utils::outOfBounds(size_map, grid_pos)) continue;
-
-			float pheromone = (ant.target == Target::FOOD)
-				? map[(int)grid_pos.y][(int)grid_pos.x].pheromone_food
-				: map[(int)grid_pos.y][(int)grid_pos.x].pheromone_home;
-
-			pheromone = powf(pheromone, 3.0f);
-
-			if (pheromone > max_pheromone)
-			{
-				max_pheromone = pheromone;
-				target_angle = angle;
+				int downhill = map[int(probe.y/size_cell.y)][int(probe.x/size_cell.x)].homeDistance;
+				if (downhill >= 0 && downhill < here.homeDistance)
+					heading = ant.angle + std::clamp(remainderf(desired-ant.angle, 2*PI), -6.f*dt, 6.f*dt);
 			}
 		}
-
-		if (ant.target == Target::HOME)
+		else if (ant.target == Target::FOOD)
 		{
-			Vector2 home_direction = getDirection(ant.position, home_position);
-			target_angle = atan2f(home_direction.y, home_direction.x);
-			ant.angle = target_angle + randomFloat(-PI / 32, PI / 32);
-		}
-		else if (max_pheromone > 0.02f && randomFloat(0.f, 1.f) > 0.01f)
-		{
-			ant.angle = target_angle;
-		}
-		else
-		{
-			ant.angle += randomFloat(-PI / 4, PI / 4);
-		}
-
-		ant.angle = fmod(ant.angle, 2 * PI);
-		if (ant.angle < 0) ant.angle += 2 * PI;
-
-		Vector2 dir = getDirection(ant.angle);
-		Vector2 next_pos =
-		{
-			ant.position.x + dir.x * dt * speed_ant,
-			ant.position.y + dir.y * dt * speed_ant
-		};
-
-		/*bool is_occupied = std::any_of(ants.begin(), ants.end(), [&](const Ant& other)
+			float best = 0.012f;
+			for (int k : {0,-1,1,-2,2})
 			{
-				if (&ant == &other) return false;
-				return distance(other.position, next_pos) < 2.0f;
-			});
-
-		if (is_occupied)
+				float angle = ant.angle + k*0.32f;
+				Vector2 dir = getDirection(angle);
+				for (int r=1; r<=4; ++r)
+				{
+					Vector2 p{ant.position.x + dir.x*r*size_cell.x, ant.position.y + dir.y*r*size_cell.y};
+					if (!open(p)) break;
+					float signal = map[int(p.y/size_cell.y)][int(p.x/size_cell.x)].pheromone_food;
+					float score = signal*(1-0.08f*abs(k));
+					if (score>best) { best=score; heading=ant.angle + std::clamp(k*0.32f, -6.f*dt, 6.f*dt); }
+				}
+			}
+		}
+		Vector2 dir=getDirection(heading);
+		Vector2 next{ant.position.x+dir.x*speed_ant*dt, ant.position.y+dir.y*speed_ant*dt};
+		if (!open(next) || !open({next.x,ant.position.y}) || !open({ant.position.x,next.y}))
 		{
-			ant.angle += randomFloat(-PI / 4, PI / 4);
+			ant.angle += randomFloat(1.7f,4.6f);
 			continue;
-		}*/
-
-		Vector2 grid_pos =
+		}
+		ant.position=next;
+		ant.angle=heading;
+		if (ant.target==Target::HOME)
 		{
-			floorf(next_pos.x / size_cell.x),
-			floorf(next_pos.y / size_cell.y)
-		};
-
-		if (!utils::outOfBounds(size_map, grid_pos))
-		{
-			ant.position = next_pos;
-			int grid_x = (int)grid_pos.x;
-			int grid_y = (int)grid_pos.y;
-			Vector2 ant_pos = ant.position;
-
-			if (ant.target == Target::FOOD)
+			auto& cell=map[int(next.y/size_cell.y)][int(next.x/size_cell.x)];
+			cell.pheromone_food=std::max(cell.pheromone_food,ant.pheromone_supply/supply_pheromone);
+			ant.pheromone_supply *= expf(-pheromone_deposit*dt);
+			if (circle_collision(next,home_position,radius_home))
 			{
-				auto it = std::find_if(food_sources.begin(), food_sources.end(),
-					[&](const FoodSource& source) {
-						return circle_collision(ant_pos, source.position, source.radius);
-					});
-
-				if (it != food_sources.end())
-				{
-					ant.target = Target::HOME;
-					Vector2 home_direction = getDirection(ant.position, home_position);
-					ant.angle = atan2f(home_direction.y, home_direction.x);
-					float amount = pheromone_deposit * 4.0f;
-
-					for (int i = -1; i <= 1; ++i)
-					{
-						for (int j = -1; j <= 1; ++j)
-						{
-							int y = grid_y + i;
-							int x = grid_x + j;
-							Vector2 check_pos = { (float)x, (float)y };
-							if (!utils::outOfBounds(size_map, check_pos))
-							{
-								map[y][x].pheromone_food = std::clamp(
-									map[y][x].pheromone_food + amount * 0.5f,
-									0.f,
-									1.f
-								);
-							}
-						}
-					}
-
-					if (--it->count_food <= 0) {
-						food_sources.erase(it);
-					}
-				}
-			}
-			else
-			{
-				float dist = distance(ant.position, home_position);
-				float factor = std::clamp(dist / 500.f, 0.1f, 1.f);
-				float amount = pheromone_deposit * factor * 2.0f;
-
-				map[grid_y][grid_x].pheromone_food = std::clamp(
-					map[grid_y][grid_x].pheromone_food + amount,
-					0.f,
-					1.f
-				);
-
-				if (circle_collision(ant_pos, home_position, radius_home))
-				{
-					ant.target = Target::FOOD;
-					ant.angle += PI + randomFloat(-PI / 8, PI / 8);
-
-					for (int i = -1; i <= 1; ++i)
-					{
-						for (int j = -1; j <= 1; ++j)
-						{
-							int y = grid_y + i;
-							int x = grid_x + j;
-							Vector2 check_pos = { (float)x, (float)y };
-							if (!utils::outOfBounds(size_map, check_pos))
-							{
-								map[y][x].pheromone_food = std::clamp(
-									map[y][x].pheromone_food + amount * 0.5f,
-									0.f,
-									1.f
-								);
-							}
-						}
-					}
-				}
+				ant.target=Target::FOOD;
+				ant.angle+=PI;
 			}
 		}
 		else
 		{
-			ant.angle += randomFloat(-PI / 2, PI / 2);
+			auto it=std::find_if(food_sources.begin(),food_sources.end(),[&](const FoodSource& f){
+				return circle_collision(next,f.position,f.radius);
+			});
+			if (it!=food_sources.end())
+			{
+				ant.target=Target::HOME;
+				ant.pheromone_supply=supply_pheromone;
+				if (--it->count_food==0) food_sources.erase(it);
+			}
 		}
 	}
 }

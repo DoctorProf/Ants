@@ -1,6 +1,6 @@
 #pragma once
 #include <iostream>
-#include <boost/random.hpp>
+#include <cmath>
 #include <random>
 #include <raylib.h>
 

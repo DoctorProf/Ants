@@ -1,5 +1,5 @@
 #pragma once
-#define PI 3.1415926535
+
 #include <raylib.h>
 #include <vector>
 #include <algorithm>
@@ -25,6 +25,10 @@ public:
 		int count_food_to_source,
 		int supply_pheromone);
 	void init();
+	bool open(Vector2 p) const;
+	void paint(Vector2 from, Vector2 to, bool wall);
+	void rebuildHomeDistances();
+	bool layoutChanged = true;
 	void update(float dt);
 
 	std::vector<Ant> ants;

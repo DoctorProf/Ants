@@ -24,12 +24,12 @@ float utils::distance(Vector2 pos_1, Vector2 pos_2)
 
 Vector2 utils::getDirection(float angle)
 {
-	return Vector2(cos(angle), sin(angle));
+	return Vector2{cosf(angle), sinf(angle)};
 }
 float utils::randomFloat(float min, float max)
 {
-	static boost::random::mt19937 rng{ std::random_device{}() };
-	boost::random::uniform_real_distribution<float> dist(min, max);
+	static std::mt19937 rng{ std::random_device{}() };
+	std::uniform_real_distribution<float> dist(min, max);
 	return dist(rng);
 }
 bool utils::outOfBounds(Vector2& size_map, Vector2& pos)
